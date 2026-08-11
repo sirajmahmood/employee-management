@@ -1,59 +1,87 @@
 package com.learning.employeemanagement.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.ProblemDetail;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-import java.time.LocalDateTime;
+import java.net.URI;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * GLOBAL EXCEPTION HANDLER.
+ * GLOBAL EXCEPTION HANDLER — RFC 9457 (Problem Details for HTTP APIs).
  *
- * @RestControllerAdvice = @ControllerAdvice + @ResponseBody
- *   Applies @ExceptionHandler methods across ALL controllers, and serializes
- *   their return values as JSON automatically.
+ * Every error response is a {@link ProblemDetail} serialized as
+ * {@code application/problem+json} with the standard members:
  *
- * @Slf4j → Lombok-generated SLF4J logger field.
+ *   type     — URI identifying the problem category
+ *   title    — short, human-readable summary (stable per type)
+ *   status   — HTTP status code
+ *   detail   — human-readable explanation specific to this occurrence
+ *   instance — URI of the request that produced the problem
+ *
+ * plus extension members: {@code timestamp}, and {@code errors} for
+ * validation failures.
  */
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    /** Base URI for problem type identifiers. */
+    private static final String TYPE_BASE = "https://api.employee-management.com/problems/";
+
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex,
-                                                        HttpServletRequest request) {
+    public ProblemDetail handleNotFound(ResourceNotFoundException ex, HttpServletRequest request) {
         log.warn("Resource not found: {}", ex.getMessage());
-        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), request, null);
+        return problem(HttpStatus.NOT_FOUND, "resource-not-found", "Resource Not Found",
+                ex.getMessage(), request);
     }
 
     @ExceptionHandler(DuplicateResourceException.class)
-    public ResponseEntity<ErrorResponse> handleDuplicate(DuplicateResourceException ex,
-                                                         HttpServletRequest request) {
+    public ProblemDetail handleDuplicate(DuplicateResourceException ex, HttpServletRequest request) {
         log.warn("Duplicate resource: {}", ex.getMessage());
-        return buildResponse(HttpStatus.CONFLICT, ex.getMessage(), request, null);
+        return problem(HttpStatus.CONFLICT, "duplicate-resource", "Duplicate Resource",
+                ex.getMessage(), request);
     }
 
     /**
      * Triggered when @Valid on a @RequestBody fails.
+     * Field errors are exposed via the "errors" extension member.
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex,
-                                                          HttpServletRequest request) {
+    public ProblemDetail handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
         Map<String, String> fieldErrors = new HashMap<>();
         for (FieldError err : ex.getBindingResult().getFieldErrors()) {
             fieldErrors.put(err.getField(), err.getDefaultMessage());
         }
         log.warn("Validation failed: {}", fieldErrors);
-        return buildResponse(HttpStatus.BAD_REQUEST,
-                "Validation failed", request, fieldErrors);
+        ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "validation-error", "Validation Failed",
+                "One or more request fields are invalid.", request);
+        pd.setProperty("errors", fieldErrors);
+        return pd;
+    }
+
+    /**
+     * Triggered when @Positive etc. on @PathVariable / @RequestParam fail.
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ProblemDetail handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
+        Map<String, String> violations = new HashMap<>();
+        ex.getConstraintViolations().forEach(v ->
+                violations.put(v.getPropertyPath().toString(), v.getMessage()));
+        log.warn("Constraint violation: {}", violations);
+        ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "validation-error", "Validation Failed",
+                "One or more request parameters are invalid.", request);
+        pd.setProperty("errors", violations);
+        return pd;
     }
 
     /**
@@ -61,42 +89,37 @@ public class GlobalExceptionHandler {
      * (e.g. /employees/abc when id is Long).
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex,
-                                                            HttpServletRequest request) {
-        String msg = String.format("Parameter '%s' has invalid value '%s'",
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        String detail = String.format("Parameter '%s' has invalid value '%s'.",
                 ex.getName(), ex.getValue());
-        return buildResponse(HttpStatus.BAD_REQUEST, msg, request, null);
+        return problem(HttpStatus.BAD_REQUEST, "type-mismatch", "Invalid Parameter",
+                detail, request);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<ErrorResponse> handleIllegalArg(IllegalArgumentException ex,
-                                                          HttpServletRequest request) {
-        return buildResponse(HttpStatus.BAD_REQUEST, ex.getMessage(), request, null);
+    public ProblemDetail handleIllegalArg(IllegalArgumentException ex, HttpServletRequest request) {
+        return problem(HttpStatus.BAD_REQUEST, "bad-request", "Bad Request",
+                ex.getMessage(), request);
     }
 
     /**
-     * Catch-all — last line of defence.
+     * Catch-all — last line of defence. Detail is deliberately generic so
+     * internals don't leak to clients.
      */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleGeneric(Exception ex,
-                                                       HttpServletRequest request) {
+    public ProblemDetail handleGeneric(Exception ex, HttpServletRequest request) {
         log.error("Unexpected error", ex);
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR,
-                "An unexpected error occurred: " + ex.getMessage(), request, null);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "internal-error", "Internal Server Error",
+                "An unexpected error occurred. Please try again later.", request);
     }
 
-    private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status,
-                                                        String message,
-                                                        HttpServletRequest request,
-                                                        Map<String, String> fieldErrors) {
-        ErrorResponse body = ErrorResponse.builder()
-                .timestamp(LocalDateTime.now())
-                .status(status.value())
-                .error(status.getReasonPhrase())
-                .message(message)
-                .path(request.getRequestURI())
-                .validationErrors(fieldErrors)
-                .build();
-        return ResponseEntity.status(status).body(body);
+    private ProblemDetail problem(HttpStatus status, String typeSlug, String title,
+                                  String detail, HttpServletRequest request) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(status, detail);
+        pd.setType(URI.create(TYPE_BASE + typeSlug));
+        pd.setTitle(title);
+        pd.setInstance(URI.create(request.getRequestURI()));
+        pd.setProperty("timestamp", Instant.now());
+        return pd;
     }
 }
