@@ -13,7 +13,7 @@ import {
 @Injectable({ providedIn: 'root' })
 export class EmployeeService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = 'http://localhost:8080/api/employees';
+  private readonly baseUrl = 'http://localhost:8081/api/employees';
 
   getAll(): Observable<EmployeeResponse[]> {
     return this.http.get<ApiResponse<EmployeeResponse[]>>(this.baseUrl)

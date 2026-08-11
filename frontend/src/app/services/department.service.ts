@@ -8,7 +8,7 @@ import { DepartmentRequest, DepartmentResponse } from '../models/department.mode
 @Injectable({ providedIn: 'root' })
 export class DepartmentService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = 'http://localhost:8080/api/departments';
+  private readonly baseUrl = 'http://localhost:8081/api/departments';
 
   getAll(): Observable<DepartmentResponse[]> {
     return this.http.get<ApiResponse<DepartmentResponse[]>>(this.baseUrl)

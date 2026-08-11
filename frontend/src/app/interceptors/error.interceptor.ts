@@ -39,7 +39,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           message = `${message} (${fieldMessages})`;
         }
       } else if (err.status === 0) {
-        message = 'Cannot reach the backend. Is it running on port 8080?';
+        message = 'Cannot reach the API gateway. Is it running on port 8081?';
       } else if (err.message) {
         message = err.message;
       }

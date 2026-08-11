@@ -1,0 +1,53 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: employee-management-gateway
+
+  cloud:
+    gateway:
+      # ------------------------------------------------------------
+      # Routing: everything under /api/** goes to the backend.
+      # The backend already uses context-path /api, so no rewrite needed.
+      # ------------------------------------------------------------
+      routes:
+        - id: employee-management-backend
+          uri: http://localhost:8080
+          predicates:
+            - Path=/api/**
+
+      # ------------------------------------------------------------
+      # Centralized CORS (removed from backend @CrossOrigin)
+      # ------------------------------------------------------------
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "http://localhost:4200"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            exposedHeaders:
+              - X-Request-Id
+            maxAge: 3600
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,gateway
+
+# Rate limiting (see RateLimitFilter)
+gateway:
+  rate-limit:
+    capacity: 50          # max requests per window, per client IP
+    window-seconds: 10
+
+logging:
+  level:
+    com.learning.gateway: INFO

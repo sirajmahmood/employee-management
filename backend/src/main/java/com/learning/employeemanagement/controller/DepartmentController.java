@@ -21,7 +21,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/departments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "http://localhost:4200")
 @Tag(name = "Departments", description = "Manage departments")
 public class DepartmentController {
 

@@ -33,7 +33,7 @@ import java.util.List;
  *
  * @RequestMapping("/employees")   → base path.
  *
- * @CrossOrigin                    → allow the Angular dev server.
+ * CORS is handled centrally by the API gateway (see gateway module).
  *
  * @Validated                      → enables validation on @PathVariable and
  *                                   @RequestParam values (in addition to @Valid on bodies).
@@ -47,7 +47,6 @@ import java.util.List;
 @RequestMapping("/employees")
 @RequiredArgsConstructor
 @Validated
-@CrossOrigin(origins = "http://localhost:4200")
 @Tag(name = "Employees", description = "Manage employee records")
 public class EmployeeController {
 

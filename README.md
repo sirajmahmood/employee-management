@@ -6,8 +6,18 @@ possible across a realistic project layout.
 ```
 employee-management/
 ├── backend/   # Spring Boot 3.3, Java 17, H2 in-memory DB
+├── gateway/   # Spring Cloud Gateway (routing, CORS, rate limiting, correlation IDs)
 └── frontend/  # Angular 17 (standalone components)
 ```
+
+```
+Angular (:4200) ──► Gateway (:8081) ──► Backend (:8080)
+```
+
+Standards applied:
+
+- **OpenAPI 3.x** (springdoc) — spec at `/api/v3/api-docs`, Swagger UI at `/api/swagger-ui.html` (on the backend)
+- **RFC 9457 Problem Details** — all errors (backend + gateway 429s) return `application/problem+json`
 
 ---
 
@@ -23,6 +33,8 @@ mvn spring-boot:run
 Then verify:
 
 - API base:       http://localhost:8080/api/employees
+- Swagger UI:     http://localhost:8080/api/swagger-ui.html
+- OpenAPI spec:   http://localhost:8080/api/v3/api-docs
 - H2 console:     http://localhost:8080/api/h2-console
   - JDBC URL: `jdbc:h2:mem:employeedb`
   - User: `sa`,  no password
@@ -30,7 +42,18 @@ Then verify:
 
 The DB is seeded with 4 departments and 5 employees from `data.sql`.
 
-### 2) Frontend  (port 4200)
+### 2) Gateway  (port 8081)
+
+```bash
+cd gateway
+mvn spring-boot:run
+```
+
+Routes `/api/**` to the backend and handles CORS, per-IP rate limiting
+(50 req / 10 s, configurable via `gateway.rate-limit.*`), and `X-Request-Id`
+correlation with access logging. Health: http://localhost:8081/actuator/health
+
+### 3) Frontend  (port 4200)
 
 ```bash
 cd frontend
@@ -38,7 +61,7 @@ npm install
 npm start
 ```
 
-Open http://localhost:4200.
+Open http://localhost:4200. The frontend calls the **gateway** (`:8081`), not the backend directly.
 
 ---
 
@@ -93,7 +116,7 @@ Grouped by where they appear in the code so you can jump straight to a file.
 | `@ResponseStatus` | controllers, custom exceptions | Set HTTP status |
 | `@Valid` | controllers | Trigger Bean Validation on body |
 | `@Validated` | `EmployeeController` | Validate `@PathVariable` / `@RequestParam` |
-| `@CrossOrigin` | controllers | Permit Angular dev origin |
+| `@Tag`, `@Operation`, `@ApiResponses`, `@Parameter`, `@Schema` | controllers | OpenAPI 3.x documentation (springdoc) |
 | `@NotNull`, `@NotBlank`, `@Size`, `@Email`, `@Pattern`, `@Positive`, `@DecimalMin/Max`, `@PastOrPresent` | DTOs | Bean Validation constraints |
 | `@Constraint(validatedBy=…)` | `ValidPhone.java` | Custom constraint annotation |
 
@@ -119,22 +142,25 @@ Grouped by where they appear in the code so you can jump straight to a file.
 
 ## Try the API
 
+Requests go through the gateway (`:8081`); hitting the backend (`:8080`)
+directly still works for local debugging.
+
 ```bash
 # create a department
-curl -X POST http://localhost:8080/api/departments \
+curl -X POST http://localhost:8081/api/departments \
   -H "Content-Type: application/json" \
   -d '{"name":"Finance","description":"Money matters"}'
 
 # list employees
-curl http://localhost:8080/api/employees
+curl http://localhost:8081/api/employees
 
 # create an employee (will fail validation — useful to see the global handler)
-curl -X POST http://localhost:8080/api/employees \
+curl -X POST http://localhost:8081/api/employees \
   -H "Content-Type: application/json" \
   -d '{"firstName":"X","lastName":"Y","email":"not-an-email","salary":-5}'
 
 # create a valid employee
-curl -X POST http://localhost:8080/api/employees \
+curl -X POST http://localhost:8081/api/employees \
   -H "Content-Type: application/json" \
   -d '{
     "firstName":"Frank","lastName":"Fischer",
@@ -144,10 +170,10 @@ curl -X POST http://localhost:8080/api/employees \
   }'
 
 # trigger 404 — handled by GlobalExceptionHandler
-curl http://localhost:8080/api/employees/99999
+curl http://localhost:8081/api/employees/99999
 
 # patch status
-curl -X PATCH "http://localhost:8080/api/employees/1/status?status=ON_LEAVE"
+curl -X PATCH "http://localhost:8081/api/employees/1/status?status=ON_LEAVE"
 ```
 
 ---
@@ -156,6 +182,8 @@ curl -X PATCH "http://localhost:8080/api/employees/1/status?status=ON_LEAVE"
 
 - **Lombok on JPA entities**: I deliberately avoided `@Data` on `Employee` and `Department` and used `@Getter` + `@Setter` + `@ToString(exclude=…)` instead. `@Data` generates `toString` / `equals` / `hashCode` that recurse across bidirectional relationships → `StackOverflowError`. This is one of the most common pitfalls when mixing Lombok with JPA.
 - **`@Transactional(readOnly = true)` at class level** — every method is read-only by default; per-method `@Transactional` overrides it for writes. This is a common pattern that makes "forgot to mark a method writeable" the loud failure rather than "accidentally wrote inside a read-only assumption".
-- **CORS** is configured both via `@CrossOrigin` on controllers *and* a global `WebMvcConfigurer.addCorsMappings` in `WebConfig` for redundancy. In production you'd typically pick one.
+- **CORS** is handled centrally at the gateway (`spring.cloud.gateway.globalcors`). The backend no longer declares `@CrossOrigin` or MVC CORS mappings — the browser only ever talks to the gateway origin.
+- **Rate limiting** at the gateway is an in-memory fixed window (fine for one instance). With multiple gateway instances, switch to the built-in `RequestRateLimiter` filter backed by Redis.
+- **Errors** everywhere follow RFC 9457: backend exceptions via `ProblemDetail` in `GlobalExceptionHandler`, framework errors via `spring.mvc.problemdetails.enabled=true`, and gateway 429s emit the same `application/problem+json` shape.
 - **Caching** uses an in-memory `ConcurrentMapCacheManager`. For real apps, swap for Caffeine or Redis without changing the annotations.
 - **H2 schema** is created by Hibernate (`ddl-auto=create-drop`). `data.sql` runs *after* schema creation thanks to `spring.jpa.defer-datasource-initialization=true`.
