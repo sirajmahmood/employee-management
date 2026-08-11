@@ -1,0 +1,84 @@
+<div class="card">
+  <div class="header-row">
+    <h2>Employees</h2>
+    <a routerLink="/employees/new"><button class="btn-success">+ New Employee</button></a>
+  </div>
+
+  <div class="filter-row">
+    <label>
+      Filter by status:
+      <select [(ngModel)]="statusFilter">
+        <option value="">All</option>
+        <option value="ACTIVE">Active</option>
+        <option value="ON_LEAVE">On Leave</option>
+        <option value="TERMINATED">Terminated</option>
+      </select>
+    </label>
+    <button class="btn-secondary" (click)="loadEmployees()">↻ Refresh</button>
+  </div>
+
+  <div *ngIf="successMessage" class="alert alert-success">{{ successMessage }}</div>
+  <div *ngIf="error" class="alert alert-error">{{ error }}</div>
+
+  <div *ngIf="loading">Loading…</div>
+
+  <table *ngIf="!loading && filteredEmployees.length > 0">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Email</th>
+        <th>Department</th>
+        <th>Salary</th>
+        <th>Status</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let emp of filteredEmployees">
+        <td>{{ emp.id }}</td>
+        <td>{{ emp.fullName }}</td>
+        <td>{{ emp.email }}</td>
+        <td>{{ emp.departmentName || '—' }}</td>
+        <td>{{ emp.salary | currency }}</td>
+        <td>
+          <span class="badge" [ngClass]="'badge-' + emp.status.toLowerCase()">
+            {{ emp.status }}
+          </span>
+        </td>
+        <td class="actions">
+          <a [routerLink]="['/employees/edit', emp.id]">
+            <button class="btn-primary">Edit</button>
+          </a>
+          <button class="btn-secondary" (click)="toggleStatus(emp)">Next status</button>
+          <button class="btn-danger" (click)="deleteEmployee(emp)">Delete</button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p *ngIf="!loading && filteredEmployees.length === 0">No employees found.</p>
+</div>
+
+<style>
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+  .filter-row {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    margin-bottom: 1rem;
+  }
+  .filter-row select {
+    margin-left: 0.5rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid #bdc3c7;
+    border-radius: 4px;
+  }
+  .actions { display: flex; gap: 0.5rem; }
+  .actions button { padding: 0.35rem 0.7rem; font-size: 0.8rem; }
+</style>

@@ -1,0 +1,90 @@
+<div class="card">
+  <h2>{{ isEditMode ? 'Edit Employee' : 'Create Employee' }}</h2>
+
+  <div *ngIf="loading">Loading…</div>
+  <div *ngIf="error" class="alert alert-error">{{ error }}</div>
+
+  <form *ngIf="!loading" [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+
+    <div class="grid">
+      <div class="form-group">
+        <label>First name *</label>
+        <input type="text" formControlName="firstName" />
+        <div class="error-text" *ngIf="hasError('firstName', 'required')">First name is required</div>
+        <div class="error-text" *ngIf="hasError('firstName', 'minlength')">At least 2 characters</div>
+      </div>
+
+      <div class="form-group">
+        <label>Last name *</label>
+        <input type="text" formControlName="lastName" />
+        <div class="error-text" *ngIf="hasError('lastName', 'required')">Last name is required</div>
+        <div class="error-text" *ngIf="hasError('lastName', 'minlength')">At least 2 characters</div>
+      </div>
+
+      <div class="form-group">
+        <label>Email *</label>
+        <input type="email" formControlName="email" />
+        <div class="error-text" *ngIf="hasError('email', 'required')">Email is required</div>
+        <div class="error-text" *ngIf="hasError('email', 'email')">Invalid email</div>
+      </div>
+
+      <div class="form-group">
+        <label>Phone</label>
+        <input type="text" formControlName="phone" placeholder="+15551234567" />
+        <div class="error-text" *ngIf="hasError('phone', 'pattern')">10–15 digits, optional +</div>
+      </div>
+
+      <div class="form-group">
+        <label>Hire date</label>
+        <input type="date" formControlName="hireDate" />
+      </div>
+
+      <div class="form-group">
+        <label>Salary *</label>
+        <input type="number" step="0.01" formControlName="salary" />
+        <div class="error-text" *ngIf="hasError('salary', 'required')">Salary is required</div>
+        <div class="error-text" *ngIf="hasError('salary', 'min')">Must be greater than 0</div>
+      </div>
+
+      <div class="form-group">
+        <label>Status *</label>
+        <select formControlName="status">
+          <option value="ACTIVE">Active</option>
+          <option value="ON_LEAVE">On Leave</option>
+          <option value="TERMINATED">Terminated</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Department</label>
+        <select formControlName="departmentId">
+          <option [ngValue]="null">— None —</option>
+          <option *ngFor="let d of departments" [ngValue]="d.id">{{ d.name }}</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn-success" [disabled]="submitting">
+        {{ submitting ? 'Saving…' : (isEditMode ? 'Update' : 'Create') }}
+      </button>
+      <a routerLink="/employees"><button type="button" class="btn-secondary">Cancel</button></a>
+    </div>
+  </form>
+</div>
+
+<style>
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+  }
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 1rem;
+  }
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
