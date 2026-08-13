@@ -5,6 +5,32 @@ spring:
   application:
     name: employee-management-gateway
 
+  # ------------------------------------------------------------
+  # OAuth2 CLIENT — Auth0 Authorization Code login flow.
+  # The gateway (the edge the SPA talks to) runs the login, holds the
+  # session, and forwards the verified identity to the backend.
+  #
+  # SECRET: never commit it. client-secret is read from AUTH0_CLIENT_SECRET.
+  # In Auth0 → Application settings, add these:
+  #   Allowed Callback URLs: http://localhost:8081/login/oauth2/code/auth0
+  #   Allowed Logout URLs:   http://localhost:4200
+  #   Allowed Web Origins:   http://localhost:4200
+  # ------------------------------------------------------------
+  security:
+    oauth2:
+      client:
+        registration:
+          auth0:
+            client-id: ${AUTH0_CLIENT_ID:XprBJGBQWRpK8pM3toNu7CNkRbCNWjc6}
+            client-secret: ${AUTH0_CLIENT_SECRET:CHANGE_ME}
+            scope: openid,profile,email
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/auth0"
+        provider:
+          auth0:
+            issuer-uri: ${AUTH0_ISSUER_URI:https://dev-smwupiekca2eid7w.us.auth0.com/}
+            user-name-attribute: sub
+
   cloud:
     gateway:
       # ------------------------------------------------------------
@@ -18,12 +44,14 @@ spring:
             - Path=/api/**
 
       # ------------------------------------------------------------
-      # Centralized CORS (removed from backend @CrossOrigin)
+      # Centralized CORS. Credentials (session cookie) require an explicit
+      # origin (not "*") and allowCredentials=true.
       # ------------------------------------------------------------
       globalcors:
         cors-configurations:
           '[/**]':
             allowedOrigins: "http://localhost:4200"
+            allowCredentials: true
             allowedMethods:
               - GET
               - POST
@@ -42,12 +70,23 @@ management:
       exposure:
         include: health,gateway
 
-# Rate limiting (see RateLimitFilter)
+# ------------------------------------------------------------
+# Rate limiting (RateLimitFilter) + gateway->backend trust boundary
+# (IdentityPropagationFilter here; GatewayAuthenticationFilter on the backend).
+# The shared secret must match on both services; set GATEWAY_SHARED_SECRET.
+# ------------------------------------------------------------
 gateway:
   rate-limit:
-    capacity: 50          # max requests per window, per client IP
+    capacity: 50
     window-seconds: 10
+  backend:
+    secret-header: X-Gateway-Token
+    shared-secret: ${GATEWAY_SHARED_SECRET:local-dev-shared-secret-change-me}
+
+app:
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:4200}
 
 logging:
   level:
     com.learning.gateway: INFO
+    org.springframework.security: INFO
